@@ -1,0 +1,152 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  email     String   @unique
+  password  String
+  avatar    String?
+  status    String   @default("offline") // online, offline, away
+  lastSeen  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  sentMessages     Message[]       @relation("MessageSender")
+  receivedMessages Message[]       @relation("MessageReceiver")
+  groupMemberships GroupMember[]
+  createdGroups    Group[]         @relation("GroupCreator")
+  sentGroupMessages GroupMessage[] @relation("GroupMessageSender")
+  reactions        MessageReaction[]
+  pinnedMessages   PinnedMessage[]
+
+  @@map("users")
+}
+
+model Message {
+  id         String      @id @default(cuid())
+  senderId   String
+  receiverId String
+  content    String
+  type       MessageType @default(TEXT)
+  isEdited   Boolean     @default(false)
+  editedAt   DateTime?
+  isDeleted  Boolean     @default(false)
+  deletedAt  DateTime?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  // Relations
+  sender    User              @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver  User              @relation("MessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  reactions MessageReaction[]
+  pinned    PinnedMessage[]
+
+  @@map("messages")
+}
+
+model Group {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  avatar      String?
+  createdBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  creator User           @relation("GroupCreator", fields: [createdBy], references: [id], onDelete: Cascade)
+  members GroupMember[]
+  messages GroupMessage[]
+
+  @@map("groups")
+}
+
+model GroupMember {
+  id     String      @id @default(cuid())
+  groupId String
+  userId  String
+  role   GroupRole   @default(MEMBER)
+  joinedAt DateTime @default(now())
+
+  // Relations
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@map("group_members")
+}
+
+model GroupMessage {
+  id        String      @id @default(cuid())
+  groupId   String
+  senderId  String
+  content   String
+  type      MessageType @default(TEXT)
+  isEdited  Boolean     @default(false)
+  editedAt  DateTime?
+  isDeleted Boolean     @default(false)
+  deletedAt DateTime?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  // Relations
+  group  Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  sender User  @relation("GroupMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@map("group_messages")
+}
+
+model MessageReaction {
+  id        String @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+
+  // Relations
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+  @@map("message_reactions")
+}
+
+model PinnedMessage {
+  id        String   @id @default(cuid())
+  messageId String
+  userId    String
+  pinnedAt  DateTime @default(now())
+
+  // Relations
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId])
+  @@map("pinned_messages")
+}
+
+// Enums
+enum MessageType {
+  TEXT
+  IMAGE
+  FILE
+  GIF
+  EMOJI
+}
+
+enum GroupRole {
+  ADMIN
+  MODERATOR
+  MEMBER
+}
